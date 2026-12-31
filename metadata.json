@@ -1,0 +1,6 @@
+{
+  "name": "Aasan Kisaan",
+  "description": "Multilingual Pakistani agriculture platform (آسان کسان) with live weather, AI Crop Doctor, AI Kisaan Assistant, crop calendars, mandi prices, calculators, marketplace, and knowledge center by Haroon Sikander.",
+  "requestFramePermissions": ["camera", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

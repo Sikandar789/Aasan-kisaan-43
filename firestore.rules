@@ -1,0 +1,443 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Helper Primitives ----
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'sikandararain789@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (isSignedIn() && exists(/databases/$(database)/documents/admin_users/$(request.auth.uid)));
+    }
+
+    function isStr(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isNonEmptyStr(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isValidLang(val) {
+      return val in ['ur', 'en', 'pa', 'skr'];
+    }
+
+    // ---- Entity Validation Blueprints ----
+    function isValidUserProfile(d) {
+      return d.keys().hasAll(['uid', 'fullName', 'preferredLanguage', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly([
+          'uid', 'fullName', 'phone', 'province', 'district', 'tehsil', 'village',
+          'farmSize', 'mainCrops', 'preferredLanguage',
+          'weatherAlertsEnabled', 'taskRemindersEnabled', 'mandiAlertsEnabled',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(d.uid)
+        && isStr(d.fullName, 120)
+        && (!('phone' in d) || isStr(d.phone, 30))
+        && (!('province' in d) || isStr(d.province, 80))
+        && (!('district' in d) || isStr(d.district, 80))
+        && (!('tehsil' in d) || isStr(d.tehsil, 80))
+        && (!('village' in d) || isStr(d.village, 120))
+        && (!('farmSize' in d) || isStr(d.farmSize, 60))
+        && (!('mainCrops' in d) || isStr(d.mainCrops, 240))
+        && isValidLang(d.preferredLanguage)
+        && (!('weatherAlertsEnabled' in d) || d.weatherAlertsEnabled is bool)
+        && (!('taskRemindersEnabled' in d) || d.taskRemindersEnabled is bool)
+        && (!('mandiAlertsEnabled' in d) || d.mandiAlertsEnabled is bool)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidCropRecord(d) {
+      return d.keys().hasAll([
+          'ownerId', 'cropName', 'farmName', 'landArea', 'areaUnit',
+          'plantingDate', 'expectedHarvestDate', 'status', 'createdAt', 'updatedAt'
+        ])
+        && d.keys().hasOnly([
+          'ownerId', 'cropName', 'farmName', 'landArea', 'areaUnit',
+          'plantingDate', 'expectedHarvestDate', 'status', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(d.ownerId)
+        && isNonEmptyStr(d.cropName, 100)
+        && isNonEmptyStr(d.farmName, 120)
+        && (d.landArea is number) && d.landArea > 0 && d.landArea <= 100000
+        && d.areaUnit in ['acre', 'kanal', 'marla', 'hectare']
+        && isNonEmptyStr(d.plantingDate, 32)
+        && isNonEmptyStr(d.expectedHarvestDate, 32)
+        && d.status in ['growing', 'harvested', 'planned']
+        && (!('notes' in d) || isStr(d.notes, 1000))
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidCropTask(d) {
+      return d.keys().hasAll([
+          'ownerId', 'cropId', 'taskType', 'title', 'dueDate', 'completed', 'createdAt', 'updatedAt'
+        ])
+        && d.keys().hasOnly([
+          'ownerId', 'cropId', 'taskType', 'title', 'dueDate', 'notes', 'completed', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(d.ownerId)
+        && isValidId(d.cropId)
+        && d.taskType in ['irrigation', 'fertilizer', 'spray', 'inspection', 'harvesting']
+        && isNonEmptyStr(d.title, 160)
+        && isNonEmptyStr(d.dueDate, 32)
+        && (!('notes' in d) || isStr(d.notes, 600))
+        && d.completed is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidDiagnosis(d) {
+      return d.keys().hasAll(['ownerId', 'cropName', 'possibleDisease', 'confidence', 'summary', 'language', 'createdAt'])
+        && d.keys().hasOnly(['ownerId', 'cropName', 'possibleDisease', 'confidence', 'summary', 'language', 'createdAt'])
+        && isValidId(d.ownerId)
+        && isNonEmptyStr(d.cropName, 100)
+        && isNonEmptyStr(d.possibleDisease, 160)
+        && d.confidence in ['low', 'medium', 'high', 'uncertain']
+        && isNonEmptyStr(d.summary, 2000)
+        && isValidLang(d.language)
+        && d.createdAt is timestamp;
+    }
+
+    function isValidConversation(d) {
+      return d.keys().hasAll(['ownerId', 'language', 'prompt', 'response', 'guidanceType', 'createdAt'])
+        && d.keys().hasOnly(['ownerId', 'language', 'prompt', 'response', 'guidanceType', 'createdAt'])
+        && isValidId(d.ownerId)
+        && isValidLang(d.language)
+        && isNonEmptyStr(d.prompt, 1500)
+        && isNonEmptyStr(d.response, 4000)
+        && d.guidanceType in ['verified', 'general', 'uncertain']
+        && d.createdAt is timestamp;
+    }
+
+    function isValidMandiPrice(d) {
+      return d.keys().hasAll([
+          'commodity', 'province', 'district', 'city', 'market', 'unit',
+          'minPrice', 'maxPrice', 'avgPrice', 'priceDate', 'source', 'verified', 'updatedBy', 'updatedAt'
+        ])
+        && d.keys().hasOnly([
+          'commodity', 'province', 'district', 'city', 'market', 'unit',
+          'minPrice', 'maxPrice', 'avgPrice', 'priceDate', 'source', 'verified', 'updatedBy', 'updatedAt'
+        ])
+        && isNonEmptyStr(d.commodity, 100)
+        && isNonEmptyStr(d.province, 80)
+        && isNonEmptyStr(d.district, 80)
+        && isNonEmptyStr(d.city, 80)
+        && isNonEmptyStr(d.market, 120)
+        && isNonEmptyStr(d.unit, 40)
+        && (d.minPrice is number) && d.minPrice >= 0
+        && (d.maxPrice is number) && d.maxPrice >= d.minPrice
+        && (d.avgPrice is number) && d.avgPrice >= d.minPrice && d.avgPrice <= d.maxPrice
+        && isNonEmptyStr(d.priceDate, 32)
+        && isNonEmptyStr(d.source, 160)
+        && d.verified is bool
+        && isValidId(d.updatedBy)
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidArticle(d) {
+      return d.keys().hasAll([
+          'title', 'category', 'language', 'source', 'summary', 'content',
+          'publishedAt', 'lastReviewedAt', 'updatedBy', 'updatedAt'
+        ])
+        && d.keys().hasOnly([
+          'title', 'category', 'language', 'source', 'summary', 'content',
+          'publishedAt', 'lastReviewedAt', 'updatedBy', 'updatedAt'
+        ])
+        && isNonEmptyStr(d.title, 200)
+        && isNonEmptyStr(d.category, 80)
+        && isValidLang(d.language)
+        && isNonEmptyStr(d.source, 160)
+        && isNonEmptyStr(d.summary, 500)
+        && isNonEmptyStr(d.content, 8000)
+        && isNonEmptyStr(d.publishedAt, 32)
+        && isNonEmptyStr(d.lastReviewedAt, 32)
+        && isValidId(d.updatedBy)
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidMarketplaceProduct(d) {
+      return d.keys().hasAll([
+          'title', 'category', 'pricePkr', 'unit', 'sellerName', 'sellerContact',
+          'province', 'city', 'description', 'approved', 'updatedBy', 'updatedAt'
+        ])
+        && d.keys().hasOnly([
+          'title', 'category', 'pricePkr', 'unit', 'sellerName', 'sellerContact',
+          'province', 'city', 'description', 'approved', 'updatedBy', 'updatedAt'
+        ])
+        && isNonEmptyStr(d.title, 160)
+        && d.category in ['seeds', 'fertilizers', 'machinery', 'tractors', 'tools', 'services']
+        && (d.pricePkr is number) && d.pricePkr >= 0
+        && isNonEmptyStr(d.unit, 40)
+        && isNonEmptyStr(d.sellerName, 120)
+        && isNonEmptyStr(d.sellerContact, 80)
+        && isNonEmptyStr(d.province, 80)
+        && isNonEmptyStr(d.city, 80)
+        && isNonEmptyStr(d.description, 1500)
+        && d.approved is bool
+        && isValidId(d.updatedBy)
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidListingReport(d) {
+      return d.keys().hasAll(['reporterId', 'listingId', 'reason', 'status', 'createdAt'])
+        && d.keys().hasOnly(['reporterId', 'listingId', 'reason', 'status', 'createdAt'])
+        && isValidId(d.reporterId)
+        && isValidId(d.listingId)
+        && isNonEmptyStr(d.reason, 500)
+        && d.status in ['open', 'reviewed', 'resolved']
+        && d.createdAt is timestamp;
+    }
+
+    function isValidNotification(d) {
+      return d.keys().hasAll(['title', 'body', 'category', 'language', 'createdBy', 'createdAt'])
+        && d.keys().hasOnly(['title', 'body', 'category', 'language', 'createdBy', 'createdAt'])
+        && isNonEmptyStr(d.title, 160)
+        && isNonEmptyStr(d.body, 800)
+        && d.category in ['weather', 'mandi', 'advisory', 'update']
+        && isValidLang(d.language)
+        && isValidId(d.createdBy)
+        && d.createdAt is timestamp;
+    }
+
+    function isValidAdminUser(d) {
+      return d.keys().hasAll(['role', 'email'])
+        && d.keys().hasOnly(['role', 'email'])
+        && d.role == 'admin'
+        && isNonEmptyStr(d.email, 160);
+    }
+
+    // ---- Users (strict PII isolation) ----
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidUserProfile(incoming())
+        && (isOwner(userId) || isAdmin())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName', 'phone', 'province', 'district', 'tehsil', 'village',
+          'farmSize', 'mainCrops', 'preferredLanguage',
+          'weatherAlertsEnabled', 'taskRemindersEnabled', 'mandiAlertsEnabled',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // ---- Crops (owner-scoped) ----
+    match /crops/{cropId} {
+      allow get: if isValidId(cropId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(cropId)
+        && isSignedIn()
+        && isValidCropRecord(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(cropId)
+        && isSignedIn()
+        && isValidCropRecord(incoming())
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'cropName', 'farmName', 'landArea', 'areaUnit',
+          'plantingDate', 'expectedHarvestDate', 'status', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isValidId(cropId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // ---- Crop Tasks (owner-scoped + relational sync to crop) ----
+    match /crop_tasks/{taskId} {
+      allow get: if isValidId(taskId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(taskId)
+        && isSignedIn()
+        && isValidCropTask(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/crops/$(incoming().cropId))
+        && get(/databases/$(database)/documents/crops/$(incoming().cropId)).data.ownerId == request.auth.uid;
+      allow update: if isValidId(taskId)
+        && isSignedIn()
+        && isValidCropTask(incoming())
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && incoming().ownerId == existing().ownerId
+        && incoming().cropId == existing().cropId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'taskType', 'title', 'dueDate', 'notes', 'completed', 'updatedAt'
+        ]);
+      allow delete: if isValidId(taskId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // ---- AI Crop Diagnoses (owner-scoped history) ----
+    match /crop_diagnoses/{diagnosisId} {
+      allow get: if isValidId(diagnosisId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(diagnosisId)
+        && isSignedIn()
+        && isValidDiagnosis(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow delete: if isValidId(diagnosisId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // ---- AI Kisaan Assistant Conversations (owner-scoped history) ----
+    match /conversations/{conversationId} {
+      allow get: if isValidId(conversationId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(conversationId)
+        && isSignedIn()
+        && isValidConversation(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow delete: if isValidId(conversationId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // ---- Mandi Prices (public verified read, admin-only write) ----
+    match /mandi_prices/{priceId} {
+      allow get: if isValidId(priceId) && (resource.data.verified == true || isAdmin());
+      allow list: if resource.data.verified == true || isAdmin();
+      allow create: if isValidId(priceId)
+        && isAdmin()
+        && isValidMandiPrice(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(priceId)
+        && isAdmin()
+        && isValidMandiPrice(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'commodity', 'province', 'district', 'city', 'market', 'unit',
+          'minPrice', 'maxPrice', 'avgPrice', 'priceDate', 'source', 'verified', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isValidId(priceId) && isAdmin();
+    }
+
+    // ---- Educational Articles (public read, admin-only write) ----
+    match /articles/{articleId} {
+      allow get: if isValidId(articleId);
+      allow list: if true;
+      allow create: if isValidId(articleId)
+        && isAdmin()
+        && isValidArticle(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(articleId)
+        && isAdmin()
+        && isValidArticle(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'category', 'language', 'source', 'summary', 'content',
+          'publishedAt', 'lastReviewedAt', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isValidId(articleId) && isAdmin();
+    }
+
+    // ---- Marketplace Products (public approved read, admin-only write) ----
+    match /marketplace_products/{productId} {
+      allow get: if isValidId(productId) && (resource.data.approved == true || isAdmin());
+      allow list: if resource.data.approved == true || isAdmin();
+      allow create: if isValidId(productId)
+        && isAdmin()
+        && isValidMarketplaceProduct(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(productId)
+        && isAdmin()
+        && isValidMarketplaceProduct(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'category', 'pricePkr', 'unit', 'sellerName', 'sellerContact',
+          'province', 'city', 'description', 'approved', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isValidId(productId) && isAdmin();
+    }
+
+    // ---- Listing Reports (signed-in create, admin-only read/update) ----
+    match /listing_reports/{reportId} {
+      allow get: if isValidId(reportId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(reportId)
+        && isSignedIn()
+        && isValidListingReport(incoming())
+        && incoming().reporterId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/marketplace_products/$(incoming().listingId));
+      allow update: if isValidId(reportId)
+        && isAdmin()
+        && isValidListingReport(incoming())
+        && incoming().reporterId == existing().reporterId
+        && incoming().listingId == existing().listingId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    // ---- Notifications (public read, admin-only write) ----
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId);
+      allow list: if true;
+      allow create: if isValidId(notificationId)
+        && isAdmin()
+        && isValidNotification(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow delete: if isValidId(notificationId) && isAdmin();
+    }
+
+    // ---- Admin Allowlist (bootstrapped admin manages) ----
+    match /admin_users/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isValidId(uid) && isBootstrappedAdmin() && isValidAdminUser(incoming());
+      allow delete: if isValidId(uid) && isBootstrappedAdmin();
+    }
+  }
+}

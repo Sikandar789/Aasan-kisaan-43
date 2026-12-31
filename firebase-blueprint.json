@@ -1,0 +1,202 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private farmer profile storing personal and farm location preferences.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "province": { "type": "string", "maxLength": 80 },
+        "district": { "type": "string", "maxLength": 80 },
+        "tehsil": { "type": "string", "maxLength": 80 },
+        "village": { "type": "string", "maxLength": 120 },
+        "farmSize": { "type": "string", "maxLength": 60 },
+        "mainCrops": { "type": "string", "maxLength": 240 },
+        "preferredLanguage": { "type": "string", "enum": ["ur", "en", "pa", "skr"] },
+        "weatherAlertsEnabled": { "type": "boolean" },
+        "taskRemindersEnabled": { "type": "boolean" },
+        "mandiAlertsEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "preferredLanguage", "createdAt", "updatedAt"]
+    },
+    "CropRecord": {
+      "title": "CropRecord",
+      "description": "A farmer's active or historical crop record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cropName": { "type": "string", "maxLength": 100 },
+        "farmName": { "type": "string", "maxLength": 120 },
+        "landArea": { "type": "number" },
+        "areaUnit": { "type": "string", "enum": ["acre", "kanal", "marla", "hectare"] },
+        "plantingDate": { "type": "string", "maxLength": 32 },
+        "expectedHarvestDate": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["growing", "harvested", "planned"] },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "cropName", "farmName", "landArea", "areaUnit", "plantingDate", "expectedHarvestDate", "status", "createdAt", "updatedAt"]
+    },
+    "CropTask": {
+      "title": "CropTask",
+      "description": "Scheduled task or log entry for a specific crop.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cropId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "taskType": { "type": "string", "enum": ["irrigation", "fertilizer", "spray", "inspection", "harvesting"] },
+        "title": { "type": "string", "maxLength": 160 },
+        "dueDate": { "type": "string", "maxLength": 32 },
+        "notes": { "type": "string", "maxLength": 600 },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "cropId", "taskType", "title", "dueDate", "completed", "createdAt", "updatedAt"]
+    },
+    "CropDiagnosis": {
+      "title": "CropDiagnosis",
+      "description": "Saved AI Crop Doctor analysis report.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cropName": { "type": "string", "maxLength": 100 },
+        "possibleDisease": { "type": "string", "maxLength": 160 },
+        "confidence": { "type": "string", "enum": ["low", "medium", "high", "uncertain"] },
+        "summary": { "type": "string", "maxLength": 2000 },
+        "language": { "type": "string", "enum": ["ur", "en", "pa", "skr"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "cropName", "possibleDisease", "confidence", "summary", "language", "createdAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "AI Kisaan Assistant chat history record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "language": { "type": "string", "enum": ["ur", "en", "pa", "skr"] },
+        "prompt": { "type": "string", "maxLength": 1500 },
+        "response": { "type": "string", "maxLength": 4000 },
+        "guidanceType": { "type": "string", "enum": ["verified", "general", "uncertain"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "language", "prompt", "response", "guidanceType", "createdAt"]
+    },
+    "MandiPrice": {
+      "title": "MandiPrice",
+      "description": "Admin-verified agricultural market commodity price.",
+      "type": "object",
+      "properties": {
+        "commodity": { "type": "string", "maxLength": 100 },
+        "province": { "type": "string", "maxLength": 80 },
+        "district": { "type": "string", "maxLength": 80 },
+        "city": { "type": "string", "maxLength": 80 },
+        "market": { "type": "string", "maxLength": 120 },
+        "unit": { "type": "string", "maxLength": 40 },
+        "minPrice": { "type": "number" },
+        "maxPrice": { "type": "number" },
+        "avgPrice": { "type": "number" },
+        "priceDate": { "type": "string", "maxLength": 32 },
+        "source": { "type": "string", "maxLength": 160 },
+        "verified": { "type": "boolean" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["commodity", "province", "district", "city", "market", "unit", "minPrice", "maxPrice", "avgPrice", "priceDate", "source", "verified", "updatedBy", "updatedAt"]
+    },
+    "Article": {
+      "title": "Article",
+      "description": "Verified agricultural educational guide.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 200 },
+        "category": { "type": "string", "maxLength": 80 },
+        "language": { "type": "string", "enum": ["ur", "en", "pa", "skr"] },
+        "source": { "type": "string", "maxLength": 160 },
+        "summary": { "type": "string", "maxLength": 500 },
+        "content": { "type": "string", "maxLength": 8000 },
+        "publishedAt": { "type": "string", "maxLength": 32 },
+        "lastReviewedAt": { "type": "string", "maxLength": 32 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "language", "source", "summary", "content", "publishedAt", "lastReviewedAt", "updatedBy", "updatedAt"]
+    },
+    "MarketplaceProduct": {
+      "title": "MarketplaceProduct",
+      "description": "Admin-approved agricultural marketplace listing.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "enum": ["seeds", "fertilizers", "machinery", "tractors", "tools", "services"] },
+        "pricePkr": { "type": "number" },
+        "unit": { "type": "string", "maxLength": 40 },
+        "sellerName": { "type": "string", "maxLength": 120 },
+        "sellerContact": { "type": "string", "maxLength": 80 },
+        "province": { "type": "string", "maxLength": 80 },
+        "city": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "approved": { "type": "boolean" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "pricePkr", "unit", "sellerName", "sellerContact", "province", "city", "description", "approved", "updatedBy", "updatedAt"]
+    },
+    "ListingReport": {
+      "title": "ListingReport",
+      "description": "User-submitted report for a marketplace listing.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "listingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reason": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["open", "reviewed", "resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "listingId", "reason", "status", "createdAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Admin broadcast alert for farmers.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 160 },
+        "body": { "type": "string", "maxLength": 800 },
+        "category": { "type": "string", "enum": ["weather", "mandi", "advisory", "update"] },
+        "language": { "type": "string", "enum": ["ur", "en", "pa", "skr"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "body", "category", "language", "createdBy", "createdAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Server/owner managed admin allowlist document keyed by UID.",
+      "type": "object",
+      "properties": {
+        "role": { "type": "string", "enum": ["admin"] },
+        "email": { "type": "string", "maxLength": 160 }
+      },
+      "required": ["role", "email"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "UserProfile" }, "description": "Private farmer profile owned by userId." },
+    "/crops/{cropId}": { "schema": { "$ref": "CropRecord" }, "description": "Farmer crop records scoped by ownerId." },
+    "/crop_tasks/{taskId}": { "schema": { "$ref": "CropTask" }, "description": "Crop task reminders and logs scoped by ownerId." },
+    "/crop_diagnoses/{diagnosisId}": { "schema": { "$ref": "CropDiagnosis" }, "description": "AI Crop Doctor history scoped by ownerId." },
+    "/conversations/{conversationId}": { "schema": { "$ref": "Conversation" }, "description": "AI Kisaan Assistant chat history scoped by ownerId." },
+    "/mandi_prices/{priceId}": { "schema": { "$ref": "MandiPrice" }, "description": "Publicly readable, admin-only writable verified mandi prices." },
+    "/articles/{articleId}": { "schema": { "$ref": "Article" }, "description": "Publicly readable, admin-only writable educational guides." },
+    "/marketplace_products/{productId}": { "schema": { "$ref": "MarketplaceProduct" }, "description": "Publicly readable approved listings, admin-only writable." },
+    "/listing_reports/{reportId}": { "schema": { "$ref": "ListingReport" }, "description": "User-created listing reports, admin-only read/update." },
+    "/notifications/{notificationId}": { "schema": { "$ref": "AppNotification" }, "description": "Publicly readable agricultural alerts, admin-only writable." },
+    "/admin_users/{uid}": { "schema": { "$ref": "AdminUser" }, "description": "Admin role documents readable by owner/admin." }
+  }
+}
